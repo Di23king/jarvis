@@ -25,6 +25,9 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
+from modules.windows import get_running_processes
+from modules.file_manager import search_files
+
 
 import sounddevice as sd
 
@@ -2273,6 +2276,26 @@ def get_system_info(metric):
         if metric == "disk":
             return describe_disks()
 
+        if metric == "processes":
+            processes = get_running_processes(15)
+
+            if not processes:
+                return "Не удалось получить список процессов."
+
+            result = ["Топ запущенных процессов по использованию RAM:"]
+
+            for process in processes:
+
+                name = process.get("name") or "Неизвестно"
+                pid = process.get("pid", "?")
+                memory = process.get("memory_percent") or 0
+
+                result.append(
+                    f"{name} (PID: {pid}) — RAM: {memory:.2f}%"
+                )
+
+            return "\n".join(result)
+
         if metric == "summary":
 
             parts = [describe_cpu(), describe_ram()]
@@ -2699,7 +2722,8 @@ TOOLS = [
                             "ram",
                             "gpu",
                             "temperature",
-                            "disk"
+                            "disk",
+			    "processes"
                         ]
                     }
                 },
@@ -2745,7 +2769,45 @@ TOOLS = [
                 "required": ["action"]
             }
         }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "search_files",
+            "description": (
+                "Ищет файлы на компьютере пользователя по названию. "
+                "Можно искать на рабочем столе, в документах и загрузках."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Название или часть названия файла."
+                    },
+                    "location": {
+                        "type": "string",
+                        "enum": [
+                            "desktop",
+                            "documents",
+                            "downloads",
+                            "all"
+                        ]
+                    },
+                    "extension": {
+                        "type": "string",
+                        "description": "Расширение файла, например pdf, docx, py."
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "required": ["query", "location"]
+            }
+        }
     }
+
 ]
 
 
@@ -2781,6 +2843,14 @@ def execute_tool(name, arguments):
         # (см. AIWorker и Jarvis.on_power_requested)
 
         return "Действие требует подтверждения пользователя."
+
+    if name == "search_files":
+        return search_files(
+            query=arguments.get("query", ""),
+            location=arguments.get("location", "all"),
+            extension=arguments.get("extension", ""),
+            limit=arguments.get("limit", 30)
+        )
 
     return "Неизвестный инструмент."
 
